@@ -1,0 +1,17 @@
+[Unit]
+Description=Keep Melstars Plymouth visible while local services warm up
+Documentation=man:plymouth(8)
+DefaultDependencies=no
+After=plymouth-start.service docker.service containerd.service
+Before=plymouth-quit.service plymouth-quit-wait.service display-manager.service getty@tty1.service
+Wants=docker.service
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/melstars-plymouth-hold
+TimeoutStartSec=150
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

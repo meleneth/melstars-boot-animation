@@ -1,0 +1,31 @@
+.TH MELSTARS-PLYMOUTH-HOLD 1 "June 2026" "melstars-plymouth-theme" "User Commands"
+.SH NAME
+melstars-plymouth-hold \- keep the Melstars Plymouth splash visible while services warm up
+.SH SYNOPSIS
+.B melstars-plymouth-hold
+.SH DESCRIPTION
+.B melstars-plymouth-hold
+is run by
+.BR melstars-plymouth-hold.service .
+It waits briefly before Plymouth quits so the boot splash remains visible while
+local services settle.
+.PP
+The command is best run by systemd. It exits successfully when Plymouth is not
+running or when configured checks are unavailable, so it does not block boot on
+optional tooling.
+.SH CONFIGURATION
+Settings are read from
+.IR /etc/default/melstars-plymouth-hold .
+Important variables include
+.BR MELSTARS_BOOT_HOLD_ENABLED ,
+.BR MELSTARS_BOOT_HOLD_MIN_SECONDS ,
+.BR MELSTARS_BOOT_HOLD_MAX_SECONDS ,
+.BR MELSTARS_BOOT_HOLD_WAIT_DOCKER ,
+.BR MELSTARS_BOOT_HOLD_WAIT_DOCKER_CONTAINERS ,
+.BR MELSTARS_BOOT_HOLD_WAIT_KUBERNETES ,
+.BR MELSTARS_BOOT_HOLD_KUBECONFIG ,
+and
+.BR MELSTARS_BOOT_HOLD_KUBECTL_CONTEXT .
+.SH SEE ALSO
+.BR plymouth (8),
+.BR systemd.service (5)

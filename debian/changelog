@@ -1,0 +1,6 @@
+melstars-plymouth-theme (0.1.0) unstable; urgency=medium
+
+  * Initial Debian package for the Melstars Plymouth theme.
+
+ -- Melstars Maintainers <maintainers@example.invalid>  Tue, 09 Jun 2026 12:00:00 -0700
+

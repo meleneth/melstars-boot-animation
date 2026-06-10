@@ -1,0 +1,22 @@
+.TH MELSTARS-PLYMOUTH-CHECK 1 "June 2026" "melstars-plymouth-theme" "User Commands"
+.SH NAME
+melstars-plymouth-check \- check whether the Melstars Plymouth theme is installed and active
+.SH SYNOPSIS
+.B melstars-plymouth-check
+.SH DESCRIPTION
+.B melstars-plymouth-check
+reports common configuration problems that prevent the Melstars Plymouth theme
+from appearing during boot.
+.PP
+The checker verifies that the theme files and native Plymouth plugin are
+installed, that Plymouth can see and select the
+.B melstars
+theme, that the running kernel command line enables Plymouth splash output, and
+that the current initramfs contains the theme when that can be inspected.
+.SH EXIT STATUS
+Exits with status 0 when no blocking failures are found. Exits nonzero when one
+or more required checks fail.
+.SH SEE ALSO
+.BR plymouth (8),
+.BR plymouth-set-default-theme (1),
+.BR update-initramfs (8)

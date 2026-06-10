@@ -1,0 +1,147 @@
+#!/bin/sh
+set -eu
+
+PATH="/usr/sbin:/sbin:$PATH"
+
+repo_dir="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+build_dir=""
+
+usage() {
+    cat <<EOF
+Usage: $0 [--no-lintian] [--no-check] [--keep-build-dir]
+
+Build melstars-plymouth-theme from a temporary copy, install the resulting .deb,
+select the melstars Plymouth theme, rebuild the initramfs, and run the package
+checker.
+
+This script does not edit GRUB or any boot loader configuration.
+EOF
+}
+
+run_lintian=1
+run_check=1
+keep_build_dir=0
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --no-lintian)
+            run_lintian=0
+            ;;
+        --no-check)
+            run_check=0
+            ;;
+        --keep-build-dir)
+            keep_build_dir=1
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf 'Unknown argument: %s\n\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+need_command() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        printf 'Missing required command: %s\n' "$1" >&2
+        exit 1
+    fi
+}
+
+cleanup() {
+    if [ "$keep_build_dir" -eq 1 ] && [ -n "$build_dir" ]; then
+        printf 'Keeping build directory: %s\n' "$build_dir"
+        return
+    fi
+
+    if [ -n "$build_dir" ] && [ -d "$build_dir" ]; then
+        rm -rf "$build_dir"
+    fi
+}
+
+newest_deb() {
+    find "$1" -maxdepth 1 -type f \
+        -name 'melstars-plymouth-theme_*_*.deb' \
+        ! -name '*-dbgsym_*' \
+        -printf '%T@ %p\n' |
+        sort -n |
+        awk 'END { $1=""; sub(/^ /, ""); print }'
+}
+
+trap cleanup EXIT INT TERM
+
+need_command dpkg-buildpackage
+need_command find
+need_command sort
+need_command awk
+need_command sudo
+need_command apt
+need_command plymouth-set-default-theme
+
+if [ "$run_lintian" -eq 1 ]; then
+    need_command lintian
+fi
+
+build_dir="$(mktemp -d /tmp/melstars-boot-animation-build.XXXXXX)"
+work_dir="$build_dir/source"
+source_tar="$build_dir/source.tar"
+
+printf 'Copying source tree to %s\n' "$work_dir"
+mkdir -p "$work_dir"
+tar -C "$repo_dir" \
+    --exclude='./.git' \
+    --exclude='./build' \
+    --exclude='./build-sdl' \
+    --exclude='./build-devcontainer' \
+    --exclude='./debian/.debhelper' \
+    --exclude='./debian/melstars-plymouth-theme' \
+    --exclude='./debian/debhelper-build-stamp' \
+    --exclude='./debian/files' \
+    --exclude='./debian/*.substvars' \
+    --exclude='./debian/*.debhelper.log' \
+    -cf "$source_tar" .
+tar -C "$work_dir" -xf "$source_tar"
+
+printf 'Building package\n'
+(
+    cd "$work_dir"
+    dpkg-buildpackage -us -uc
+)
+
+changes_file="$(find "$build_dir" -maxdepth 1 -type f -name 'melstars-plymouth-theme_*.changes' -printf '%T@ %p\n' |
+    sort -n |
+    awk 'END { $1=""; sub(/^ /, ""); print }')"
+
+if [ "$run_lintian" -eq 1 ]; then
+    if [ -z "$changes_file" ]; then
+        printf 'Could not find a .changes file under %s\n' "$build_dir" >&2
+        exit 1
+    fi
+
+    printf 'Running lintian on %s\n' "$changes_file"
+    lintian "$changes_file"
+fi
+
+deb_file="$(newest_deb "$build_dir")"
+if [ -z "$deb_file" ]; then
+    printf 'Could not find the built melstars-plymouth-theme .deb under %s\n' "$build_dir" >&2
+    exit 1
+fi
+
+printf 'Installing %s\n' "$deb_file"
+sudo apt install --reinstall "$deb_file"
+
+printf 'Selecting melstars Plymouth theme and rebuilding initramfs\n'
+sudo plymouth-set-default-theme melstars -R
+
+if [ "$run_check" -eq 1 ]; then
+    printf 'Running melstars-plymouth-check\n'
+    melstars-plymouth-check
+fi
+
+printf 'Done. Reboot to exercise the installed boot splash.\n'

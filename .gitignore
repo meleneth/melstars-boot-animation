@@ -1,0 +1,13 @@
+build/
+build-*/
+obj-*/
+src/*.so
+
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.debhelper
+debian/*.debhelper.log
+debian/*.substvars
+debian/melstars-plymouth-theme/
+debian/melstars-plymouth-theme-dbgsym/

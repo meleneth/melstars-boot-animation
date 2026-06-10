@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ] && command -v update-initramfs >/dev/null 2>&1; then
+    update-initramfs -u
+fi
+
+#DEBHELPER#
+
+exit 0

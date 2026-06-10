@@ -1,0 +1,7 @@
+[Plymouth Theme]
+Name=Melstars
+Description=Framebuffer-style Melstars boot splash rendered through Plymouth
+ModuleName=melstars
+
+[melstars]
+ImageDir=/usr/share/plymouth/themes/melstars

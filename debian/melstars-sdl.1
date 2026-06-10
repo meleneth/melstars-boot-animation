@@ -1,0 +1,36 @@
+.TH MELSTARS-SDL 1 "June 2026" "melstars-plymouth-theme" "User Commands"
+.SH NAME
+melstars-sdl \- render the Melstars effect in an SDL3 window
+.SH SYNOPSIS
+.B melstars-sdl
+[\fB--width\fR \fIWIDTH\fR]
+[\fB--height\fR \fIHEIGHT\fR]
+[\fB--fps\fR \fIFPS\fR]
+[\fB--duration\fR \fISECONDS\fR]
+.SH DESCRIPTION
+.B melstars-sdl
+runs the same Melstars starfield and fire-buffer diffusion effect used by the
+Plymouth boot splash in a resizable SDL3 window.
+.PP
+Without
+.BR --duration ,
+the viewer runs until its window is closed. The
+.B --duration
+option is useful for long soak runs that should stop on their own.
+.SH OPTIONS
+.TP
+.BI --width " WIDTH"
+Set the initial window width. The default is 960.
+.TP
+.BI --height " HEIGHT"
+Set the initial window height. The default is 540.
+.TP
+.BI --fps " FPS"
+Set the target frame rate. The default is 30.
+.TP
+.BI --duration " SECONDS"
+Exit after the requested number of seconds.
+.SH EXAMPLES
+.EX
+melstars-sdl --width 1280 --height 720 --fps 30 --duration 3600
+.EE

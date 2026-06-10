@@ -1,0 +1,136 @@
+#!/bin/sh
+set -u
+
+PATH="/usr/sbin:/sbin:$PATH"
+
+failures=0
+warnings=0
+
+pass() {
+    printf 'PASS: %s\n' "$*"
+}
+
+warn() {
+    warnings=$((warnings + 1))
+    printf 'WARN: %s\n' "$*"
+}
+
+fail() {
+    failures=$((failures + 1))
+    printf 'FAIL: %s\n' "$*"
+}
+
+has_word() {
+    word="$1"
+    shift
+
+    for item in "$@"; do
+        [ "$item" = "$word" ] && return 0
+    done
+
+    return 1
+}
+
+theme_dir="/usr/share/plymouth/themes/melstars"
+theme_file="$theme_dir/melstars.plymouth"
+initrd="/boot/initrd.img-$(uname -r)"
+plugin_path=""
+
+if [ -f "$theme_file" ]; then
+    pass "Melstars theme files are installed in $theme_dir"
+else
+    fail "Melstars theme files are missing from $theme_dir"
+fi
+
+for candidate in /usr/lib/*/plymouth/melstars.so /usr/lib/plymouth/melstars.so; do
+    if [ -f "$candidate" ]; then
+        plugin_path="$candidate"
+        break
+    fi
+done
+
+if [ -n "$plugin_path" ]; then
+    pass "Melstars native Plymouth plugin is installed at $plugin_path"
+else
+    fail "Melstars native Plymouth plugin is missing"
+fi
+
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+    default_theme="$(plymouth-set-default-theme 2>/dev/null || true)"
+    if [ "$default_theme" = "melstars" ]; then
+        pass "Plymouth default theme is melstars"
+    else
+        fail "Plymouth default theme is '$default_theme'; run: sudo plymouth-set-default-theme melstars -R"
+    fi
+
+    if plymouth-set-default-theme --list 2>/dev/null | grep -qx 'melstars'; then
+        pass "Plymouth theme list includes melstars"
+    else
+        fail "Plymouth theme list does not include melstars"
+    fi
+else
+    fail "plymouth-set-default-theme was not found"
+fi
+
+if [ -r /proc/cmdline ]; then
+    # shellcheck disable=SC2046
+    set -- $(cat /proc/cmdline)
+
+    if has_word splash "$@"; then
+        pass "Kernel command line contains splash"
+    else
+        fail "Kernel command line does not contain splash; add quiet splash to your boot loader config"
+    fi
+
+    if has_word plymouth.enable=0 "$@" || has_word nosplash "$@"; then
+        fail "Kernel command line disables Plymouth splash"
+    else
+        pass "Kernel command line does not disable Plymouth"
+    fi
+else
+    warn "Could not read /proc/cmdline"
+fi
+
+if [ -f /etc/plymouth/plymouthd.conf ]; then
+    if grep -Eq '^[[:space:]]*Theme[[:space:]]*=[[:space:]]*melstars[[:space:]]*$' /etc/plymouth/plymouthd.conf; then
+        pass "/etc/plymouth/plymouthd.conf selects melstars"
+    else
+        warn "/etc/plymouth/plymouthd.conf does not visibly select melstars"
+    fi
+fi
+
+if command -v lsinitramfs >/dev/null 2>&1; then
+    if [ -r "$initrd" ]; then
+        initramfs_listing="$(lsinitramfs "$initrd" 2>/dev/null || true)"
+        if printf '%s\n' "$initramfs_listing" | grep -qx 'usr/share/plymouth/themes/melstars/melstars.plymouth'; then
+            pass "Current initramfs contains the Melstars theme"
+        else
+            fail "Current initramfs does not contain Melstars; run: sudo plymouth-set-default-theme melstars -R"
+        fi
+
+        if printf '%s\n' "$initramfs_listing" | grep -Eq 'usr/lib/.*/plymouth/melstars\.so|usr/lib/plymouth/melstars\.so'; then
+            pass "Current initramfs contains the Melstars native plugin"
+        else
+            warn "Could not confirm the Melstars native plugin in the current initramfs"
+        fi
+    else
+        warn "Could not read $initrd"
+    fi
+else
+    warn "lsinitramfs was not found"
+fi
+
+printf '\n'
+
+if [ "$failures" -gt 0 ]; then
+    printf '%s failure(s), %s warning(s). Fix the failures above, then reboot.\n' "$failures" "$warnings"
+    exit 1
+fi
+
+printf 'No blocking Melstars Plymouth configuration problems found'
+if [ "$warnings" -gt 0 ]; then
+    printf ' (%s warning(s))' "$warnings"
+fi
+printf '.\n'
+
+exit 0

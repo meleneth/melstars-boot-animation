@@ -1,0 +1,29 @@
+# Keep the Melstars Plymouth animation visible briefly during boot.
+#
+# This service runs before plymouth-quit.service. It never fails the boot; it
+# exits when the configured checks pass or when the maximum hold time expires.
+
+MELSTARS_BOOT_HOLD_ENABLED=1
+MELSTARS_BOOT_HOLD_MIN_SECONDS=8
+MELSTARS_BOOT_HOLD_MAX_SECONDS=120
+
+# Wait for systemd units if they exist on this machine.
+MELSTARS_BOOT_HOLD_WAIT_UNITS="docker.service containerd.service"
+
+# If docker is installed, wait until `docker info` succeeds.
+MELSTARS_BOOT_HOLD_WAIT_DOCKER=1
+
+# Also wait for existing Docker containers to get past their first startup
+# phase. Containers in created/restarting state, or with health=starting, keep
+# Plymouth visible. Exited/dead/unhealthy containers are treated as settled so a
+# broken service does not hide the boot indefinitely.
+MELSTARS_BOOT_HOLD_WAIT_DOCKER_CONTAINERS=1
+
+# Kubernetes waiting modes:
+# - auto: wait for KIND node containers when kind is installed, and
+#   wait for kubectl only when it has an obvious root-readable kubeconfig
+# - 1: always wait when kubectl exists
+# - 0: never wait for Kubernetes
+MELSTARS_BOOT_HOLD_WAIT_KUBERNETES=auto
+MELSTARS_BOOT_HOLD_KUBECONFIG=
+MELSTARS_BOOT_HOLD_KUBECTL_CONTEXT=

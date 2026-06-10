@@ -1,0 +1,268 @@
+#!/bin/sh
+set -u
+
+CONFIG_FILE="/etc/default/melstars-plymouth-hold"
+
+MELSTARS_BOOT_HOLD_ENABLED="${MELSTARS_BOOT_HOLD_ENABLED:-1}"
+MELSTARS_BOOT_HOLD_MIN_SECONDS="${MELSTARS_BOOT_HOLD_MIN_SECONDS:-8}"
+MELSTARS_BOOT_HOLD_MAX_SECONDS="${MELSTARS_BOOT_HOLD_MAX_SECONDS:-120}"
+MELSTARS_BOOT_HOLD_WAIT_UNITS="${MELSTARS_BOOT_HOLD_WAIT_UNITS:-docker.service containerd.service}"
+MELSTARS_BOOT_HOLD_WAIT_DOCKER="${MELSTARS_BOOT_HOLD_WAIT_DOCKER:-1}"
+MELSTARS_BOOT_HOLD_WAIT_DOCKER_CONTAINERS="${MELSTARS_BOOT_HOLD_WAIT_DOCKER_CONTAINERS:-1}"
+MELSTARS_BOOT_HOLD_WAIT_KUBERNETES="${MELSTARS_BOOT_HOLD_WAIT_KUBERNETES:-auto}"
+MELSTARS_BOOT_HOLD_KUBECTL_CONTEXT="${MELSTARS_BOOT_HOLD_KUBECTL_CONTEXT:-}"
+MELSTARS_BOOT_HOLD_KUBECONFIG="${MELSTARS_BOOT_HOLD_KUBECONFIG:-}"
+
+if [ -r "$CONFIG_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONFIG_FILE"
+fi
+
+case "$MELSTARS_BOOT_HOLD_ENABLED" in
+    0|false|False|FALSE|no|No|NO)
+        exit 0
+        ;;
+esac
+
+if command -v plymouth >/dev/null 2>&1 && ! plymouth --ping >/dev/null 2>&1; then
+    exit 0
+fi
+
+now_seconds() {
+    date +%s
+}
+
+elapsed_seconds() {
+    now="$(now_seconds)"
+    printf '%s\n' "$((now - start_time))"
+}
+
+sleep_remaining_minimum() {
+    elapsed="$(elapsed_seconds)"
+    if [ "$elapsed" -lt "$MELSTARS_BOOT_HOLD_MIN_SECONDS" ]; then
+        sleep "$((MELSTARS_BOOT_HOLD_MIN_SECONDS - elapsed))"
+    fi
+}
+
+unit_ready() {
+    unit="$1"
+    load_state=""
+
+    if ! command -v systemctl >/dev/null 2>&1; then
+        return 0
+    fi
+
+    load_state="$(systemctl show -p LoadState --value "$unit" 2>/dev/null || true)"
+    if [ "$load_state" = "not-found" ] || [ -z "$load_state" ]; then
+        return 0
+    fi
+
+    systemctl is-active --quiet "$unit"
+}
+
+disabled() {
+    case "$1" in
+        0|false|False|FALSE|no|No|NO)
+            return 0
+            ;;
+    esac
+
+    return 1
+}
+
+docker_ready() {
+    if disabled "$MELSTARS_BOOT_HOLD_WAIT_DOCKER"; then
+        return 0
+    fi
+
+    if ! command -v docker >/dev/null 2>&1; then
+        return 0
+    fi
+
+    docker info >/dev/null 2>&1
+}
+
+docker_containers_settled() {
+    ids=""
+
+    if disabled "$MELSTARS_BOOT_HOLD_WAIT_DOCKER" ||
+       disabled "$MELSTARS_BOOT_HOLD_WAIT_DOCKER_CONTAINERS"; then
+        return 0
+    fi
+
+    if ! command -v docker >/dev/null 2>&1; then
+        return 0
+    fi
+
+    ids="$(docker ps -aq 2>/dev/null || true)"
+    if [ -z "$ids" ]; then
+        return 0
+    fi
+
+    for id in $ids; do
+        state_health="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null || true)"
+        [ -n "$state_health" ] || continue
+
+        # shellcheck disable=SC2086
+        set -- $state_health
+        state="$1"
+        health="${2:-none}"
+
+        case "$state" in
+            created|restarting)
+                return 1
+                ;;
+        esac
+
+        if [ "$health" = "starting" ]; then
+            return 1
+        fi
+    done
+
+    return 0
+}
+
+kind_wait_enabled() {
+    case "$MELSTARS_BOOT_HOLD_WAIT_KUBERNETES" in
+        0|false|False|FALSE|no|No|NO)
+            return 1
+            ;;
+    esac
+
+    if ! command -v kind >/dev/null 2>&1 || ! command -v docker >/dev/null 2>&1; then
+        return 1
+    fi
+
+    return 0
+}
+
+kind_cluster_containers() {
+    cluster="$1"
+
+    docker ps -aq --filter "label=io.x-k8s.kind.cluster=$cluster" 2>/dev/null || true
+}
+
+kind_has_terminal_error() {
+    clusters=""
+
+    kind_wait_enabled || return 1
+
+    clusters="$(kind get clusters 2>/dev/null || true)"
+    if [ -z "$clusters" ]; then
+        return 1
+    fi
+
+    for cluster in $clusters; do
+        for id in $(kind_cluster_containers "$cluster"); do
+            state="$(docker inspect -f '{{.State.Status}}' "$id" 2>/dev/null || true)"
+            case "$state" in
+                dead|exited|removing)
+                    return 0
+                    ;;
+            esac
+        done
+    done
+
+    return 1
+}
+
+kind_ready() {
+    clusters=""
+    ids=""
+
+    kind_wait_enabled || return 0
+
+    clusters="$(kind get clusters 2>/dev/null || true)"
+    if [ -z "$clusters" ]; then
+        return 0
+    fi
+
+    for cluster in $clusters; do
+        ids="$(kind_cluster_containers "$cluster")"
+        if [ -z "$ids" ]; then
+            return 1
+        fi
+
+        for id in $ids; do
+            state="$(docker inspect -f '{{.State.Status}}' "$id" 2>/dev/null || true)"
+            case "$state" in
+                running|dead|exited|removing)
+                    ;;
+                *)
+                    return 1
+                    ;;
+            esac
+        done
+    done
+
+    return 0
+}
+
+kubectl_ready() {
+    command_args=""
+
+    if ! command -v kubectl >/dev/null 2>&1; then
+        return 0
+    fi
+
+    case "$MELSTARS_BOOT_HOLD_WAIT_KUBERNETES" in
+        0|false|False|FALSE|no|No|NO)
+            return 0
+            ;;
+        auto)
+            if kind_has_terminal_error; then
+                return 0
+            fi
+
+            if [ -z "$MELSTARS_BOOT_HOLD_KUBECONFIG" ] &&
+               [ -z "$KUBECONFIG" ] &&
+               [ ! -r /etc/kubernetes/admin.conf ]; then
+                return 0
+            fi
+            ;;
+    esac
+
+    if kind_has_terminal_error; then
+        return 0
+    fi
+
+    if [ -n "$MELSTARS_BOOT_HOLD_KUBECONFIG" ]; then
+        export KUBECONFIG="$MELSTARS_BOOT_HOLD_KUBECONFIG"
+    elif [ -z "${KUBECONFIG:-}" ] && [ -r /etc/kubernetes/admin.conf ]; then
+        export KUBECONFIG="/etc/kubernetes/admin.conf"
+    fi
+
+    if [ -n "$MELSTARS_BOOT_HOLD_KUBECTL_CONTEXT" ]; then
+        command_args="--context=$MELSTARS_BOOT_HOLD_KUBECTL_CONTEXT"
+    fi
+
+    # shellcheck disable=SC2086
+    kubectl $command_args get --raw=/readyz >/dev/null 2>&1
+}
+
+all_ready() {
+    for unit in $MELSTARS_BOOT_HOLD_WAIT_UNITS; do
+        unit_ready "$unit" || return 1
+    done
+
+    docker_ready || return 1
+    docker_containers_settled || return 1
+    kind_ready || return 1
+    kubectl_ready || return 1
+
+    return 0
+}
+
+start_time="$(now_seconds)"
+
+sleep_remaining_minimum
+
+while [ "$(elapsed_seconds)" -lt "$MELSTARS_BOOT_HOLD_MAX_SECONDS" ]; do
+    if all_ready; then
+        exit 0
+    fi
+
+    sleep 1
+done
+
+exit 0

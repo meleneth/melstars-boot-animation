@@ -1,0 +1,49 @@
+{
+  "name": "melstars-plymouth-theme",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": {
+      "APT_PROXY": "http://apt-cache.deva.station:3142"
+    },
+    "options": [
+      "--network=host",
+      "--add-host=apt-cache.deva.station:172.30.42.13",
+      "--add-host=npm-cache.deva.station:172.30.42.14",
+      "--add-host=pypi-cache.deva.station:172.30.42.15",
+      "--add-host=gem-cache.deva.station:172.30.42.16",
+      "--add-host=registry.deva.station:172.30.42.11",
+      "--add-host=registry-cache.deva.station:172.30.42.12"
+    ]
+  },
+  "remoteUser": "codex",
+  "privileged": true,
+  "runArgs": [
+    "--network=host",
+    "--security-opt=seccomp=unconfined",
+    "--security-opt=apparmor=unconfined",
+    "--cap-add=SYS_ADMIN",
+    "--cap-add=SYS_PTRACE",
+    "--add-host=apt-cache.deva.station:172.30.42.13",
+    "--add-host=npm-cache.deva.station:172.30.42.14",
+    "--add-host=pypi-cache.deva.station:172.30.42.15",
+    "--add-host=gem-cache.deva.station:172.30.42.16",
+    "--add-host=registry.deva.station:172.30.42.11",
+    "--add-host=registry-cache.deva.station:172.30.42.12"
+  ],
+  "containerEnv": {
+    "DEBIAN_FRONTEND": "noninteractive",
+    "NPM_CONFIG_REGISTRY": "http://npm-cache.deva.station:4873",
+    "PIP_INDEX_URL": "http://pypi-cache.deva.station:3141/root/pypi/+simple/",
+    "PIP_TRUSTED_HOST": "pypi-cache.deva.station",
+    "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG": "http://gem-cache.deva.station:9292",
+    "GEM_SOURCE": "http://gem-cache.deva.station:9292"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.makefile-tools"
+      ]
+    }
+  },
+  "postCreateCommand": ".devcontainer/postCreateCommand.sh"
+}

@@ -1,0 +1,24 @@
+Source: melstars-plymouth-theme
+Section: misc
+Priority: optional
+Maintainer: Melstars Maintainers <maintainers@example.invalid>
+Build-Depends:
+ cmake,
+ debhelper-compat (= 13),
+ libevdev-dev,
+ libplymouth-dev,
+ libsdl3-dev,
+ libudev-dev,
+ libxkbcommon-dev,
+ pkgconf
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: melstars-plymouth-theme
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}, plymouth, initramfs-tools
+Description: Melstars-inspired Plymouth boot splash theme
+ A native Plymouth splash plugin that renders the classic Melstars animated
+ starfield and fire-buffer diffusion effect through Plymouth's renderer APIs.
+ The package also includes an SDL3 viewer for running the same effect outside
+ the boot path.
