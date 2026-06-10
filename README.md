@@ -158,6 +158,17 @@ By default, dumps are written to the persistent system log directory:
 /var/log/melstars-plymouth-crash.log
 ```
 
+To rebuild, reinstall, select the theme, rebuild the initramfs, and ensure the
+crash log file exists:
+
+```sh
+bin/melstars-rebuild-reinstall
+sudo install -d -m 0755 /var/log
+sudo touch /var/log/melstars-plymouth-crash.log
+sudo chmod 0644 /var/log/melstars-plymouth-crash.log
+ls -l /var/log/melstars-plymouth-crash.log
+```
+
 If `/var/log` is not writable during early boot, the handler falls back to:
 
 ```text
