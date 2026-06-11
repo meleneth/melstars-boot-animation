@@ -1,5 +1,7 @@
 themes/melstars/melstars.plymouth usr/share/plymouth/themes/melstars/
 bin/melstars-plymouth-check usr/bin/
+bin/melstars-collect-boot-evidence usr/bin/
 bin/melstars-plymouth-hold usr/bin/
 etc/default/melstars-plymouth-hold etc/default/
 systemd/melstars-plymouth-hold.service usr/lib/systemd/system/
+tmpfiles/melstars-plymouth-theme.conf usr/lib/tmpfiles.d/

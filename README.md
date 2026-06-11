@@ -152,7 +152,8 @@ The native plugin and SDL viewer install a small userspace crash handler for
 crashes, it appends a diagnostic dump with the signal, fault address, executable,
 command line, CPU registers on x86_64, and a best-effort backtrace.
 
-By default, dumps are written to the persistent system log directory:
+By default, crash dumps are written to the first writable diagnostic path,
+starting with the persistent system log directory:
 
 ```text
 /var/log/melstars-plymouth-crash.log
@@ -165,11 +166,12 @@ crash log file exists:
 bin/melstars-rebuild-reinstall
 sudo install -d -m 0755 /var/log
 sudo touch /var/log/melstars-plymouth-crash.log
-sudo chmod 0644 /var/log/melstars-plymouth-crash.log
+sudo chmod 0666 /var/log/melstars-plymouth-crash.log
 ls -l /var/log/melstars-plymouth-crash.log
 ```
 
-If `/var/log` is not writable during early boot, the handler falls back to:
+If `/var/log` is not writable during early boot, the crash dump handler falls
+back to:
 
 ```text
 /run/melstars-plymouth-crash.log
@@ -186,6 +188,9 @@ Set `MELSTARS_CRASH_DUMP` to force a specific path while debugging:
 ```sh
 MELSTARS_CRASH_DUMP=/tmp/melstars-crash.log melstars-sdl
 ```
+
+After reinstalling, `melstars-plymouth-check` verifies that the installed native
+plugin contains the crash-context diagnostic marker.
 
 ## Manual Activation
 

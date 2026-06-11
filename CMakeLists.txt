@@ -76,12 +76,23 @@ if(BUILD_TESTING)
       melstars-effect
       PkgConfig::PLY_SPLASH_CORE)
 
+  add_executable(crash-dump-harness
+    tests/crash-dump-harness.c)
+  target_include_directories(crash-dump-harness
+    PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(crash-dump-harness
+    PRIVATE
+      melstars-effect)
+
   add_test(NAME asan-render-harness-320x200
     COMMAND asan-render-harness 320 200)
   add_test(NAME asan-render-harness-1920x1080
     COMMAND asan-render-harness 1920 1080)
   add_test(NAME plymouth-plugin-harness
     COMMAND plymouth-plugin-harness)
+  add_test(NAME crash-dump-harness
+    COMMAND crash-dump-harness)
 endif()
 
 install(TARGETS melstars

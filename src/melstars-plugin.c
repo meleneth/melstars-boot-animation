@@ -24,6 +24,8 @@ typedef struct
         ply_boot_splash_plugin_t *plugin;
         ply_pixel_display_t      *display;
         melstars_effect_t        *effect;
+        unsigned long             id;
+        unsigned long             draw_count;
 } view_t;
 
 struct _ply_boot_splash_plugin
@@ -33,15 +35,19 @@ struct _ply_boot_splash_plugin
         unsigned long            frame;
         bool                     is_visible;
         bool                     is_animating;
-        bool                     timeout_pending;
+        bool                     is_destroying;
         melstars_display_state_t state;
         char                     prompt[160];
         int                      bullets;
         char                     message[160];
+        unsigned long            next_view_id;
 };
 
 __attribute__((visibility("default")))
 ply_boot_splash_plugin_interface_t *ply_boot_splash_plugin_get_interface (void);
+
+static const char melstars_plugin_build_marker[] __attribute__((used)) =
+        "melstars build: plymouth-plugin crash-context-v1";
 
 static void on_timeout (void             *user_data,
                         ply_event_loop_t *loop);
@@ -195,15 +201,86 @@ draw_overlay (view_t *view)
 }
 
 static void
-view_step (view_t *view)
+view_step (view_t        *view,
+           unsigned long  width,
+           unsigned long  height)
 {
-        if (!melstars_effect_resize (view->effect,
-                                     ply_pixel_display_get_width (view->display),
-                                     ply_pixel_display_get_height (view->display)))
+        melstars_crash_record_render_context (MELSTARS_CRASH_CONTEXT_VIEW_STEP,
+                                              view->plugin->frame,
+                                              view->id,
+                                              view->draw_count,
+                                              width,
+                                              height,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0,
+                                              0);
+        if (!melstars_effect_resize (view->effect, width, height))
                 return;
 
         melstars_effect_render (view->effect, view->plugin->frame);
         draw_overlay (view);
+}
+
+static bool
+clip_draw_area (unsigned long    display_width,
+                unsigned long    display_height,
+                int              x,
+                int              y,
+                int              width,
+                int              height,
+                ply_rectangle_t *area)
+{
+        long clipped_x = x;
+        long clipped_y = y;
+        long clipped_width = width;
+        long clipped_height = height;
+        unsigned long remaining_width;
+        unsigned long remaining_height;
+
+        if (area == NULL || width <= 0 || height <= 0 ||
+            display_width == 0 || display_height == 0)
+                return false;
+
+        if (clipped_x < 0) {
+                clipped_width += clipped_x;
+                clipped_x = 0;
+        }
+
+        if (clipped_y < 0) {
+                clipped_height += clipped_y;
+                clipped_y = 0;
+        }
+
+        if (clipped_width <= 0 || clipped_height <= 0 ||
+            (unsigned long) clipped_x >= display_width ||
+            (unsigned long) clipped_y >= display_height)
+                return false;
+
+        remaining_width = display_width - (unsigned long) clipped_x;
+        remaining_height = display_height - (unsigned long) clipped_y;
+
+        if ((unsigned long) clipped_width > remaining_width)
+                clipped_width = (long) remaining_width;
+
+        if ((unsigned long) clipped_height > remaining_height)
+                clipped_height = (long) remaining_height;
+
+        if (clipped_width <= 0 || clipped_height <= 0)
+                return false;
+
+        area->x = clipped_x;
+        area->y = clipped_y;
+        area->width = (unsigned long) clipped_width;
+        area->height = (unsigned long) clipped_height;
+
+        return true;
 }
 
 static void
@@ -216,14 +293,55 @@ view_draw (view_t             *view,
 {
         unsigned long display_width = ply_pixel_display_get_width (view->display);
         unsigned long display_height = ply_pixel_display_get_height (view->display);
+        unsigned long buffer_width = ply_pixel_buffer_get_width (pixel_buffer);
+        unsigned long buffer_height = ply_pixel_buffer_get_height (pixel_buffer);
+        unsigned long drawable_width = display_width < buffer_width ? display_width : buffer_width;
+        unsigned long drawable_height = display_height < buffer_height ? display_height : buffer_height;
         uint32_t *pixels;
-        ply_rectangle_t area = { x, y, width, height };
+        ply_rectangle_t area;
         ply_rectangle_t image_area;
+
+        view->draw_count++;
+        melstars_crash_record_render_context (MELSTARS_CRASH_CONTEXT_VIEW_DRAW_BEGIN,
+                                              view->plugin->frame,
+                                              view->id,
+                                              view->draw_count,
+                                              display_width,
+                                              display_height,
+                                              buffer_width,
+                                              buffer_height,
+                                              x,
+                                              y,
+                                              width,
+                                              height,
+                                              0,
+                                              0,
+                                              0,
+                                              0);
+        if (!clip_draw_area (drawable_width, drawable_height, x, y, width, height, &area))
+                return;
+
+        melstars_crash_record_render_context (MELSTARS_CRASH_CONTEXT_VIEW_DRAW_CLIPPED,
+                                              view->plugin->frame,
+                                              view->id,
+                                              view->draw_count,
+                                              display_width,
+                                              display_height,
+                                              buffer_width,
+                                              buffer_height,
+                                              x,
+                                              y,
+                                              width,
+                                              height,
+                                              area.x,
+                                              area.y,
+                                              area.width,
+                                              area.height);
 
         if (melstars_effect_pixels (view->effect) == NULL ||
             melstars_effect_width (view->effect) != display_width ||
             melstars_effect_height (view->effect) != display_height)
-                view_step (view);
+                view_step (view, display_width, display_height);
 
         pixels = melstars_effect_pixels (view->effect);
         if (pixels == NULL)
@@ -238,6 +356,22 @@ view_draw (view_t             *view,
                                                           &image_area,
                                                           &area,
                                                           pixels);
+        melstars_crash_record_render_context (MELSTARS_CRASH_CONTEXT_VIEW_DRAW_FILLED,
+                                              view->plugin->frame,
+                                              view->id,
+                                              view->draw_count,
+                                              display_width,
+                                              display_height,
+                                              buffer_width,
+                                              buffer_height,
+                                              x,
+                                              y,
+                                              width,
+                                              height,
+                                              area.x,
+                                              area.y,
+                                              area.width,
+                                              area.height);
 }
 
 static void
@@ -267,6 +401,7 @@ view_new (ply_boot_splash_plugin_t *plugin,
 
         view->plugin = plugin;
         view->display = display;
+        view->id = ++plugin->next_view_id;
         view->effect = melstars_effect_new ();
         if (view->effect == NULL) {
                 free (view);
@@ -298,7 +433,6 @@ redraw_views (ply_boot_splash_plugin_t *plugin)
                 view_t *view = ply_list_node_get_data (node);
                 unsigned long width = ply_pixel_display_get_width (view->display);
                 unsigned long height = ply_pixel_display_get_height (view->display);
-
                 ply_pixel_display_draw_area (view->display, 0, 0, width, height);
 
                 node = next_node;
@@ -308,20 +442,18 @@ redraw_views (ply_boot_splash_plugin_t *plugin)
 static void
 schedule_next_frame (ply_boot_splash_plugin_t *plugin)
 {
-        if (!plugin->is_visible || !plugin->is_animating || plugin->loop == NULL)
+        if (plugin->is_destroying ||
+            !plugin->is_visible ||
+            !plugin->is_animating ||
+            plugin->loop == NULL)
                 return;
 
         if (ply_list_get_first_node (plugin->views) == NULL)
                 return;
-
-        if (plugin->timeout_pending)
-                return;
-
         ply_event_loop_watch_for_timeout (plugin->loop,
                                           1.0 / MELSTARS_FRAMES_PER_SECOND,
                                           on_timeout,
                                           plugin);
-        plugin->timeout_pending = true;
 }
 
 static void
@@ -332,20 +464,22 @@ on_timeout (void             *user_data,
         ply_list_node_t *node;
 
         (void) loop;
-
-        plugin->timeout_pending = false;
-
-        if (!plugin->is_visible || !plugin->is_animating)
+        if (plugin == NULL || plugin->is_destroying)
                 return;
 
-        plugin->frame++;
+        if (!plugin->is_visible || !plugin->is_animating) {
+                return;
+        }
 
+        plugin->frame++;
         for (node = ply_list_get_first_node (plugin->views);
              node != NULL;
              ) {
                 ply_list_node_t *next_node = ply_list_get_next_node (plugin->views, node);
                 view_t *view = ply_list_node_get_data (node);
-                view_step (view);
+                view_step (view,
+                           ply_pixel_display_get_width (view->display),
+                           ply_pixel_display_get_height (view->display));
                 node = next_node;
         }
 
@@ -370,12 +504,10 @@ stop_animation (ply_boot_splash_plugin_t *plugin)
                 return;
 
         plugin->is_animating = false;
-
-        if (plugin->loop != NULL && plugin->timeout_pending) {
+        if (plugin->loop != NULL) {
                 ply_event_loop_stop_watching_for_timeout (plugin->loop,
                                                           on_timeout,
                                                           plugin);
-                plugin->timeout_pending = false;
         }
 }
 
@@ -394,7 +526,6 @@ create_plugin (ply_key_file_t *key_file)
         (void) key_file;
 
         melstars_crash_install ("plymouth-plugin");
-
         plugin = calloc (1, sizeof(ply_boot_splash_plugin_t));
         if (plugin == NULL)
                 return NULL;
@@ -413,6 +544,9 @@ destroy_plugin (ply_boot_splash_plugin_t *plugin)
 
         if (plugin == NULL)
                 return;
+
+        plugin->is_destroying = true;
+        melstars_crash_mark_shutdown ("plymouth-plugin");
 
         if (plugin->loop != NULL)
                 detach_from_event_loop (plugin);
@@ -440,7 +574,6 @@ add_pixel_display (ply_boot_splash_plugin_t *plugin,
 
         ply_pixel_display_set_draw_handler (display, on_draw, view);
         ply_list_append_data (plugin->views, view);
-
         if (plugin->is_visible)
                 redraw_views (plugin);
 }
@@ -515,7 +648,6 @@ display_password (ply_boot_splash_plugin_t *plugin,
         } else {
                 strcpy (plugin->prompt, "Password:");
         }
-
         redraw_views (plugin);
 }
 
@@ -529,8 +661,14 @@ display_message (ply_boot_splash_plugin_t *plugin,
                 strncpy (plugin->message, message, sizeof(plugin->message) - 1);
                 plugin->message[sizeof(plugin->message) - 1] = '\0';
         }
-
         redraw_views (plugin);
+}
+
+static void
+update_status (ply_boot_splash_plugin_t *plugin,
+               const char               *status)
+{
+        display_message (plugin, status);
 }
 
 static void
@@ -563,6 +701,7 @@ ply_boot_splash_plugin_get_interface (void)
                 .remove_pixel_display = remove_pixel_display,
                 .show_splash_screen = show_splash_screen,
                 .hide_splash_screen = hide_splash_screen,
+                .update_status = update_status,
                 .display_normal = display_normal,
                 .display_password = display_password,
                 .display_prompt = NULL,

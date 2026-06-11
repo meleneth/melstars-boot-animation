@@ -1,0 +1,21 @@
+.TH MELSTARS-COLLECT-BOOT-EVIDENCE 1 "June 2026" "melstars-plymouth-theme" "User Commands"
+.SH NAME
+melstars-collect-boot-evidence \- collect Melstars Plymouth boot diagnostics
+.SH SYNOPSIS
+.B melstars-collect-boot-evidence
+.RI [ crash-log ]
+.SH DESCRIPTION
+.B melstars-collect-boot-evidence
+prints package state, kernel command line, DRM connector state, Melstars crash
+log excerpts, filtered current and previous boot journal lines, and Plymouth
+coredump summaries when available.
+.PP
+Run it as root when possible so system journal lines are visible.
+.SH EXAMPLES
+.nf
+sudo melstars-collect-boot-evidence | xclip -selection clipboard
+.fi
+.SH FILES
+.TP
+.I /var/log/melstars-plymouth-crash.log
+Default Melstars Plymouth crash log.

@@ -51,9 +51,36 @@ done
 
 if [ -n "$plugin_path" ]; then
     pass "Melstars native Plymouth plugin is installed at $plugin_path"
+
+    if command -v strings >/dev/null 2>&1; then
+        plugin_strings="$(strings "$plugin_path" 2>/dev/null || true)"
+        if printf '%s\n' "$plugin_strings" | grep -Fqx 'melstars build: plymouth-plugin crash-context-v1'; then
+            pass "Installed Melstars plugin contains crash-context build marker"
+        else
+            fail "Installed Melstars plugin does not contain the crash-context build marker; rebuild and reinstall the package"
+        fi
+
+        if printf '%s\n' "$plugin_strings" | grep -Fqx 'latest-render-context: phase='; then
+            pass "Installed Melstars plugin will write latest render context on crash"
+        else
+            fail "Installed Melstars plugin cannot write latest render context on crash; rebuild and reinstall the package"
+        fi
+    else
+        warn "strings was not found; could not verify installed plugin diagnostic markers"
+    fi
 else
     fail "Melstars native Plymouth plugin is missing"
 fi
+
+for crash_log in /var/log/melstars-plymouth-crash.log /run/melstars-plymouth-crash.log /tmp/melstars-plymouth-crash.log; do
+    if [ -e "$crash_log" ]; then
+        if [ -w "$crash_log" ]; then
+            pass "Crash diagnostic log is writable: $crash_log"
+        else
+            warn "Crash diagnostic log exists but is not writable: $crash_log"
+        fi
+    fi
+done
 
 if command -v plymouth-set-default-theme >/dev/null 2>&1; then
     default_theme="$(plymouth-set-default-theme 2>/dev/null || true)"

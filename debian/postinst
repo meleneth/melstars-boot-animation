@@ -1,6 +1,12 @@
 #!/bin/sh
 set -e
 
+if [ "$1" = "configure" ]; then
+    install -d -m 0755 /var/log
+    touch /var/log/melstars-plymouth-crash.log
+    chmod 0666 /var/log/melstars-plymouth-crash.log
+fi
+
 if [ "$1" = "configure" ] && command -v update-initramfs >/dev/null 2>&1; then
     update-initramfs -u
 fi
